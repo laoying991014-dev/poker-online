@@ -513,11 +513,13 @@ function seatPoint(
   };
 }
 
-function speakChinese(text: string) {
+function speakChinese(text: string, interrupt = false) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  const content = text.trim();
+  if (!content) return;
   try {
     const synth = window.speechSynthesis;
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new SpeechSynthesisUtterance(content);
     utterance.lang = 'zh-CN';
     utterance.rate = 0.92;
     utterance.pitch = 1;
@@ -526,7 +528,8 @@ function speakChinese(text: string) {
     const zhVoice = voices.find(voice => /^(zh-CN|zh-Hans)/i.test(voice.lang))
       || voices.find(voice => voice.lang.toLowerCase().startsWith('zh'));
     if (zhVoice) utterance.voice = zhVoice;
-    synth.cancel();
+    // 默认排队播放，避免“轮到你行动”把刚说出的对手跟注/加注提示打断。
+    if (interrupt) synth.cancel();
     if (typeof synth.resume === 'function') synth.resume();
     synth.speak(utterance);
   } catch {
@@ -639,11 +642,16 @@ const GameTablePage: React.FC = () => {
     if (!audioUnlocked || !soundEnabled) {
       if (!soundEnabled) toggleSound();
       unlockAudio();
-      speakChinese('中文语音提示已开启');
+      speakChinese('中文语音提示已开启', true);
       setAudioUnlocked(true);
       return;
     }
     toggleSound();
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // 忽略不支持语音合成的浏览器。
+    }
   }, [audioUnlocked, soundEnabled, toggleSound, unlockAudio]);
 
   useEffect(
@@ -652,6 +660,11 @@ const GameTablePage: React.FC = () => {
       flashTimersRef.current = {};
       if (actionNoticeTimerRef.current) clearTimeout(actionNoticeTimerRef.current);
       actionNoticeTimerRef.current = null;
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {
+        // 忽略不支持语音合成的浏览器。
+      }
     },
     [],
   );
