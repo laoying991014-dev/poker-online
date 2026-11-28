@@ -2749,8 +2749,8 @@ const GameTablePage: React.FC = () => {
                     compactLandscape ? 'mb-1 py-1' : 'mb-1.5 py-1.5'
                   }`}
                 >
-                  <div className="flex items-center justify-center gap-1.5 sm:justify-end">
-                    <span className="hidden font-serif text-[9px] font-semibold tracking-[0.18em] text-[#e7ce97]/50 sm:inline">
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 sm:flex-nowrap sm:justify-end">
+                    <span className="whitespace-nowrap font-serif text-[10px] font-semibold tracking-[0.16em] text-[#e7ce97]/55 sm:text-[9px] sm:tracking-[0.18em] sm:text-[#e7ce97]/50">
                       加注到
                     </span>
                     <button
@@ -2760,7 +2760,7 @@ const GameTablePage: React.FC = () => {
                         )
                       }
                       disabled={actionLoading}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/15 bg-white/5 text-white/70 disabled:opacity-30"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-white/15 bg-white/5 text-white/70 disabled:opacity-30 sm:h-7 sm:w-7"
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
@@ -2777,7 +2777,8 @@ const GameTablePage: React.FC = () => {
                         )
                       }
                       title={`最低加注 ${minRaise.toLocaleString()}，最高 ${maxRaise.toLocaleString()}`}
-                      className="h-7 w-[62px] shrink-0 rounded border border-white/15 bg-black/50 text-center text-sm font-bold text-white outline-none focus:border-[#ff2d6f]/60 sm:w-[78px]"
+                      aria-label="加注金额"
+                      className="h-8 w-[84px] min-w-[72px] flex-1 rounded border border-white/15 bg-black/50 text-center text-sm font-bold text-white outline-none focus:border-[#ff2d6f]/60 sm:h-7 sm:w-[78px] sm:flex-none"
                     />
                     <button
                       onClick={() =>
@@ -2786,32 +2787,34 @@ const GameTablePage: React.FC = () => {
                         )
                       }
                       disabled={actionLoading}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/15 bg-white/5 text-white/70 disabled:opacity-30"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-white/15 bg-white/5 text-white/70 disabled:opacity-30 sm:h-7 sm:w-7"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
-                    {[
-                      ...quickRaisePresets,
-                      { label: '最大', value: maxRaise },
-                    ].map((preset) => (
-                      <button
-                        key={preset.label}
-                        onClick={() => setRaiseAmount(preset.value)}
-                        disabled={actionLoading || !canRaise}
-                        title={`加注到 ${preset.value.toLocaleString()}`}
-                        className={`h-7 shrink-0 rounded border px-1.5 text-[9px] font-black tracking-[0.02em] transition ${
-                          raiseValue === preset.value
-                            ? 'border-[#e8cf95]/75 bg-[#e8cf95]/20 text-[#ffe9b8]'
-                            : 'border-white/15 bg-white/5 text-white/55 hover:text-white/85'
-                        } disabled:opacity-30`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
+                    <div className="order-last flex w-full items-center gap-1.5 sm:order-none sm:flex sm:w-auto">
+                      {[
+                        ...quickRaisePresets,
+                        { label: '最大', value: maxRaise },
+                      ].map((preset) => (
+                        <button
+                          key={preset.label}
+                          onClick={() => setRaiseAmount(preset.value)}
+                          disabled={actionLoading || !canRaise}
+                          title={`加注到 ${preset.value.toLocaleString()}`}
+                          className={`h-8 min-w-0 flex-1 shrink-0 rounded border px-1.5 text-[10px] font-black tracking-[0.02em] transition sm:h-7 sm:flex-none sm:text-[9px] ${
+                            raiseValue === preset.value
+                              ? 'border-[#e8cf95]/75 bg-[#e8cf95]/20 text-[#ffe9b8]'
+                              : 'border-white/15 bg-white/5 text-white/55 hover:text-white/85'
+                          } disabled:opacity-30`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
                     <button
                       onClick={() => handleAction('allin')}
                       disabled={actionLoading}
-                      className="ml-0.5 h-7 shrink-0 rounded border border-[#f3cf5b]/35 bg-[#f3cf5b]/10 px-2 text-[9px] font-black tracking-[0.08em] text-[#f3cf5b] disabled:opacity-30"
+                      className="order-1 ml-0.5 h-8 shrink-0 rounded border border-[#f3cf5b]/35 bg-[#f3cf5b]/10 px-2.5 text-[10px] font-black tracking-[0.08em] text-[#f3cf5b] disabled:opacity-30 sm:order-none sm:h-7 sm:px-2 sm:text-[9px]"
                     >
                       全下
                     </button>
@@ -2852,7 +2855,9 @@ const GameTablePage: React.FC = () => {
                   className={`group relative ${
                     compactLandscape
                       ? 'h-10 text-[11px]'
-                      : 'h-[clamp(44px,5.1vw,58px)] text-[clamp(10px,1.2vw,13px)]'
+                      : portraitMobile
+                        ? 'h-12 text-[12px]'
+                        : 'h-[clamp(44px,5.1vw,58px)] text-[clamp(10px,1.2vw,13px)]'
                   } overflow-hidden rounded-[5px] border border-[#a98955]/60 bg-gradient-to-b from-[#5b5136] via-[#37301f] to-[#19150c] font-serif font-black tracking-[0.12em] text-[#f1e2bb] shadow-[0_5px_0_#0c0a05,0_9px_20px_rgba(0,0,0,.5),inset_0_1px_0_rgba(255,238,196,.2)] transition active:translate-y-[2px] active:shadow-[0_3px_0_#0c0a05] disabled:cursor-not-allowed disabled:opacity-60`}
                 >
                   <span className="absolute inset-x-1 top-0 h-px bg-white/25" />
@@ -2865,7 +2870,9 @@ const GameTablePage: React.FC = () => {
                   className={`group relative ${
                     compactLandscape
                       ? 'h-10 text-[11px]'
-                      : 'h-[clamp(44px,5.1vw,58px)] text-[clamp(10px,1.2vw,13px)]'
+                      : portraitMobile
+                        ? 'h-12 text-[12px]'
+                        : 'h-[clamp(44px,5.1vw,58px)] text-[clamp(10px,1.2vw,13px)]'
                   } overflow-hidden rounded-[5px] border border-[#6fa77c]/70 bg-gradient-to-b from-[#2f7049] via-[#1c4b2f] to-[#0c2a1a] font-serif font-black tracking-[0.08em] text-[#f1f6e8] shadow-[0_5px_0_#07160d,0_9px_20px_rgba(0,0,0,.5),inset_0_1px_0_rgba(255,255,255,.22)] transition active:translate-y-[2px] active:shadow-[0_3px_0_#07160d] disabled:cursor-not-allowed disabled:opacity-60`}
                 >
                   <span className="absolute inset-x-1 top-0 h-px bg-white/25" />
@@ -2880,7 +2887,9 @@ const GameTablePage: React.FC = () => {
                   className={`group relative ${
                     compactLandscape
                       ? 'h-10 text-[11px]'
-                      : 'h-[clamp(44px,5.1vw,58px)] text-[clamp(10px,1.2vw,13px)]'
+                      : portraitMobile
+                        ? 'h-12 text-[12px]'
+                        : 'h-[clamp(44px,5.1vw,58px)] text-[clamp(10px,1.2vw,13px)]'
                   } overflow-hidden rounded-[5px] border border-[#c08a5a]/75 bg-gradient-to-b from-[#8a2630] via-[#5d151d] to-[#2e090d] font-serif font-black tracking-[0.12em] text-[#f8e6cd] shadow-[0_5px_0_#180305,0_9px_20px_rgba(0,0,0,.5),inset_0_1px_0_rgba(255,235,190,.22)] transition active:translate-y-[2px] active:shadow-[0_3px_0_#180305] disabled:cursor-not-allowed disabled:opacity-60`}
                 >
                   <span className="absolute inset-x-1 top-0 h-px bg-white/25" />

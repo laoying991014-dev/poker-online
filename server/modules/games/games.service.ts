@@ -68,6 +68,8 @@ interface DbGame {
 
 const TURN_TIMEOUT_MS = 30_000;
 const TURN_TIMEOUT_SECONDS = TURN_TIMEOUT_MS / 1000;
+// 电脑人每次行动前留出更自然的思考时间，避免连续快速操作把牌局节奏带得太快。
+const BOT_THINK_DELAY_MS = 3_000;
 
 
 @Injectable()
@@ -415,7 +417,7 @@ export class GamesService {
         const timer = setTimeout(() => {
           this.botTimers.delete(gameId);
           void this.runBotTurn(gameId);
-        }, 1500);
+        }, BOT_THINK_DELAY_MS);
         this.botTimers.set(gameId, timer);
       } catch (error) {
         this.logger.warn(`电脑人调度失败：${(error as Error).message}`);
