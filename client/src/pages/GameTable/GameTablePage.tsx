@@ -537,6 +537,29 @@ function speakChinese(text: string, interrupt = false) {
   }
 }
 
+let speechUnlocked = false;
+
+function unlockSpeechSynthesis() {
+  if (
+    speechUnlocked ||
+    typeof window === 'undefined' ||
+    !('speechSynthesis' in window)
+  ) {
+    return;
+  }
+  speechUnlocked = true;
+  try {
+    const synth = window.speechSynthesis;
+    const utterance = new SpeechSynthesisUtterance(' ');
+    utterance.lang = 'zh-CN';
+    utterance.volume = 0;
+    if (typeof synth.resume === 'function') synth.resume();
+    synth.speak(utterance);
+  } catch {
+    // 忽略不支持语音合成的浏览器。
+  }
+}
+
 type SeatActionKind = 'fold' | 'check' | 'call' | 'raise' | 'allin' | 'bet';
 
 interface SeatActionFlash {
@@ -668,6 +691,16 @@ const GameTablePage: React.FC = () => {
     },
     [],
   );
+
+  useEffect(() => {
+    const unlock = () => unlockSpeechSynthesis();
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -1549,7 +1582,7 @@ const GameTablePage: React.FC = () => {
             <div className="flex items-center justify-between gap-3">
               <div>
                 <div className="text-xs font-semibold text-white/90">牌桌音效</div>
-                <div className="mt-0.5 text-[10px] text-white/40">发牌、下注、轮到你行动时播放提示音和普通话播报；手机首次需点右上角音量键解锁</div>
+                <div className="mt-0.5 text-[10px] text-white/40">发牌、下注、轮到你行动时播放提示音和普通话播报；手机首次触摸页面后自动解锁，若仍无声可点右上角音量键</div>
               </div>
               <button
                 onClick={handleSoundButton}
