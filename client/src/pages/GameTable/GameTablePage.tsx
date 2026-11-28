@@ -602,6 +602,11 @@ const GameTablePage: React.FC = () => {
   const serverOffsetRef = useRef(0);
   const lastDealSigRef = useRef('');
   const flashTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+  const [actionNotice, setActionNotice] = useState<{
+    text: string;
+    kind: SeatActionKind;
+  } | null>(null);
+  const actionNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showSeatAction = useCallback(
     (seat: number, text: string, kind: SeatActionKind, speech: string) => {
@@ -609,6 +614,12 @@ const GameTablePage: React.FC = () => {
         ...prev,
         [seat]: { text, kind, speech },
       }));
+      setActionNotice({ text: speech, kind });
+      if (actionNoticeTimerRef.current) clearTimeout(actionNoticeTimerRef.current);
+      actionNoticeTimerRef.current = setTimeout(() => {
+        setActionNotice(null);
+        actionNoticeTimerRef.current = null;
+      }, 3800);
       const existing = flashTimersRef.current[seat];
       if (existing) clearTimeout(existing);
       flashTimersRef.current[seat] = setTimeout(() => {
@@ -639,6 +650,8 @@ const GameTablePage: React.FC = () => {
     () => () => {
       Object.values(flashTimersRef.current).forEach(clearTimeout);
       flashTimersRef.current = {};
+      if (actionNoticeTimerRef.current) clearTimeout(actionNoticeTimerRef.current);
+      actionNoticeTimerRef.current = null;
     },
     [],
   );
@@ -1100,8 +1113,8 @@ const GameTablePage: React.FC = () => {
             } else {
               found.push({
                 seat: playerState.seat,
-                text: `跟注 ${addedBet.toLocaleString()}`,
-                speech: `${name}跟注 ${addedBet}`,
+                text: `跟注 ${streetTotalAfterAction.toLocaleString()}`,
+                speech: `${name}跟注 ${streetTotalAfterAction}`,
                 kind: 'call',
                 sound: 'chip',
               });
@@ -2699,6 +2712,36 @@ const GameTablePage: React.FC = () => {
               : undefined
           }
         >
+          {actionNotice && (
+            <div
+              className={`pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 w-max max-w-[calc(100vw-24px)] -translate-x-1/2 ${
+                compactLandscape || portraitMobile ? '' : 'hidden'
+              }`}
+            >
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-center gap-2 rounded-full border border-[#e8cf95]/70 bg-[#140c07]/95 px-3.5 py-1.5 shadow-[0_5px_18px_rgba(0,0,0,.65),0_0_14px_rgba(232,207,149,.18)] backdrop-blur"
+              >
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    actionNotice.kind === 'raise' ||
+                    actionNotice.kind === 'allin' ||
+                    actionNotice.kind === 'bet'
+                      ? 'bg-[#f3cf5b] shadow-[0_0_7px_rgba(243,207,91,.8)]'
+                      : actionNotice.kind === 'call'
+                        ? 'bg-[#7bd39b] shadow-[0_0_7px_rgba(123,211,155,.75)]'
+                        : actionNotice.kind === 'fold'
+                          ? 'bg-[#b97777]'
+                          : 'bg-[#9db8c9]'
+                  }`}
+                />
+                <span className="truncate whitespace-nowrap font-serif text-[12px] font-bold tracking-[0.02em] text-[#ffe4a3] sm:text-[13px]">
+                  {actionNotice.text}
+                </span>
+              </div>
+            </div>
+          )}
           {canAct && (
             <div className="absolute inset-x-2 top-0 h-[3px] overflow-hidden rounded-full bg-black/45">
               <div
