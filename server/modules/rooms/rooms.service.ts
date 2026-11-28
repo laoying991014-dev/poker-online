@@ -181,6 +181,16 @@ export class RoomsService {
     }
 
     const info = this.mapRoomInfo(rows[0]);
+    if (rows[0].clubId) {
+      const clubs = await this.db
+        .select({ autoStart: pokerClubs.autoStart, sessionStatus: pokerClubs.sessionStatus })
+        .from(pokerClubs)
+        .where(eq(pokerClubs.id, rows[0].clubId))
+        .limit(1);
+      info.autoNextHand = !!clubs[0]?.autoStart && clubs[0].sessionStatus === 'running';
+    } else {
+      info.autoNextHand = true;
+    }
     const ids = info.players.map((p) => p.userId).filter(Boolean);
     if (ids.length > 0) {
       const users = await this.db

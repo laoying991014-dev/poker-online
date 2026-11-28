@@ -79,7 +79,7 @@ export class GamesService {
     { timer: ReturnType<typeof setTimeout>; deadline: number }
   >();
   private readonly turnScheduling = new Set<string>();
-  private readonly nextClubHandTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly nextHandTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(
     @Inject(DRIZZLE_DATABASE) private readonly db: PostgresJsDatabase,
@@ -217,6 +217,7 @@ export class GamesService {
           bigBlindSeat,
           round: 'preflop',
           startTime: new Date(),
+          updatedAt: new Date(),
         })
         .returning({ id: pokerGames.id });
 
@@ -254,14 +255,14 @@ export class GamesService {
   }
 
   /**
-   * 俱乐部管理员开启自动续局时，上一局结算后短暂展示结果，
-   * 5 秒后在同一张俱乐部牌桌自动开始下一局。
+   * 一局结束后先展示结算和 3 秒发牌倒计时，倒计时内玩家可以离桌。
+   * 普通牌桌自动续局；俱乐部牌桌仍遵守活动的自动续局开关。
    */
-  private scheduleNextClubHand(roomId: string, finishedGameId: string): void {
-    if (this.nextClubHandTimers.has(roomId)) return;
+  private scheduleNextHand(roomId: string, finishedGameId: string): void {
+    if (this.nextHandTimers.has(roomId)) return;
 
     const timer = setTimeout(() => {
-      this.nextClubHandTimers.delete(roomId);
+      this.nextHandTimers.delete(roomId);
       void (async () => {
         try {
           const rooms = await this.db.select({
@@ -272,25 +273,27 @@ export class GamesService {
           }).from(pokerRooms).where(eq(pokerRooms.id, roomId)).limit(1);
 
           const room = rooms[0];
-          // 若管理员/房主已手动开始新局、房间已关闭或当前局已变化，不重复开局。
-          if (!room || !room.clubId || room.status !== 'waiting' || room.currentGameId !== finishedGameId) return;
+          // 若房主已手动开始新局、房间已关闭或当前局已变化，不重复开局。
+          if (!room || room.status !== 'waiting' || room.currentGameId !== finishedGameId) return;
 
-          const clubs = await this.db.select({
-            autoStart: pokerClubs.autoStart, sessionStatus: pokerClubs.sessionStatus,
-          }).from(pokerClubs).where(eq(pokerClubs.id, room.clubId)).limit(1);
-          if (!clubs.length) return;
-          if (clubs[0].sessionStatus === 'ending') {
-            await this.db.transaction(async tx => {
-              await tx.update(pokerClubs).set({
-                sessionStatus: 'finished', sessionEndedAt: new Date(), updatedAt: new Date(),
-              }).where(eq(pokerClubs.id, room.clubId!));
-              await tx.update(pokerRooms).set({ status: 'finished', updatedAt: new Date() })
-                .where(eq(pokerRooms.id, roomId));
-            });
-            this.realtime.publishRoomUpdate(roomId);
-            return;
+          if (room.clubId) {
+            const clubs = await this.db.select({
+              autoStart: pokerClubs.autoStart, sessionStatus: pokerClubs.sessionStatus,
+            }).from(pokerClubs).where(eq(pokerClubs.id, room.clubId)).limit(1);
+            if (!clubs.length) return;
+            if (clubs[0].sessionStatus === 'ending') {
+              await this.db.transaction(async tx => {
+                await tx.update(pokerClubs).set({
+                  sessionStatus: 'finished', sessionEndedAt: new Date(), updatedAt: new Date(),
+                }).where(eq(pokerClubs.id, room.clubId!));
+                await tx.update(pokerRooms).set({ status: 'finished', updatedAt: new Date() })
+                  .where(eq(pokerRooms.id, roomId));
+              });
+              this.realtime.publishRoomUpdate(roomId);
+              return;
+            }
+            if (clubs[0].sessionStatus !== 'running' || !clubs[0].autoStart) return;
           }
-          if (clubs[0].sessionStatus !== 'running' || !clubs[0].autoStart) return;
 
           const roomPlayers = (room.players ?? []) as unknown as RoomPlayerFromJson[];
           const activePlayers = roomPlayers.filter(player => player.isActive && player.stack > 0);
@@ -298,12 +301,12 @@ export class GamesService {
 
           await this.startNewGame(roomId);
         } catch (error) {
-          this.logger.warn(`俱乐部自动续局失败：${(error as Error).message}`);
+          this.logger.warn(`自动续局失败：${(error as Error).message}`);
         }
       })();
-    }, 5000);
+    }, 3000);
 
-    this.nextClubHandTimers.set(roomId, timer);
+    this.nextHandTimers.set(roomId, timer);
   }
 
   /**
@@ -813,7 +816,7 @@ export class GamesService {
 
     this.realtime.publishRoomUpdate(result.roomId);
     if (result.status === 'finished') {
-      this.scheduleNextClubHand(result.roomId, gameId);
+      this.scheduleNextHand(result.roomId, gameId);
     }
     // 若下一个行动者是电脑人，立即安排自动行动；人类玩家则重置 30 秒思考计时。
     this.scheduleBotTurn(gameId);

@@ -738,7 +738,7 @@ const GameTablePage: React.FC = () => {
   }, [roomId, fetchRoom, realtimeConnected]);
 
   useEffect(() => {
-    if (!game || game.status === 'finished') return;
+    if (!game) return;
     const timer = setInterval(() => setNowTick(Date.now()), 500);
     return () => clearInterval(timer);
   }, [game?.id, game?.status]);
@@ -802,19 +802,6 @@ const GameTablePage: React.FC = () => {
     }
   };
 
-  const handleNextHand = async () => {
-    if (!roomId) return;
-    try {
-      if (isHost) {
-        await handleStartGame();
-      } else {
-        await fetchRoom();
-      }
-    } catch (err) {
-      setError(extractErrorMessage(err));
-    }
-  };
-
   const currentPlayerSeat = game?.currentPlayerSeat;
   const myPlayer = game?.players.find((p) => p.userId === currentUser?.id);
   const isHost = room?.hostId === currentUser?.id;
@@ -857,6 +844,16 @@ const GameTablePage: React.FC = () => {
     100,
     Math.max(0, (turnRemaining / turnTimeoutSeconds) * 100),
   );
+
+  const nextHandEndMs =
+    game?.status === 'finished' && game.endTime ? Date.parse(game.endTime) : NaN;
+  const nextHandIn =
+    Number.isFinite(nextHandEndMs)
+      ? Math.max(
+          0,
+          Math.ceil((nextHandEndMs + 3000 - (nowTick + serverOffsetRef.current)) / 1000),
+        )
+      : 0;
 
   const potBase = game ? game.pot + callAmount : 0;
   const raiseStep = !room
@@ -2411,6 +2408,38 @@ const GameTablePage: React.FC = () => {
                   牌局结算
                 </div>
                 <div className="mt-1 text-xl font-bold">本局结束</div>
+                {room?.autoNextHand !== false ? (
+                  <div className="mt-3 flex items-center justify-center gap-3 rounded-xl border border-[#f4cf5f]/25 bg-[#f4cf5f]/[0.07] px-3 py-2.5">
+                    <div
+                      aria-live="polite"
+                      aria-label={`发牌倒计时 ${nextHandIn} 秒`}
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 font-mono text-2xl font-black tabular-nums shadow-[0_0_18px_rgba(244,207,95,.18)] ${
+                        nextHandIn > 0
+                          ? 'border-[#f4cf5f]/65 bg-[#211a0b] text-[#ffe08a]'
+                          : 'animate-pulse border-white/20 bg-white/5 text-white/50'
+                      }`}
+                    >
+                      {nextHandIn > 0 ? nextHandIn : '…'}
+                    </div>
+                    <div className="text-left">
+                      <div className="text-[10px] font-semibold tracking-[0.18em] text-[#f0d79d]">
+                        自动发牌倒计时
+                      </div>
+                      <div className="mt-0.5 text-[9px] text-white/35">
+                        倒计时结束前可以退出房间
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-center">
+                    <div className="text-[10px] font-semibold tracking-[0.18em] text-white/55">
+                      等待房主开始下一局
+                    </div>
+                    <div className="mt-0.5 text-[9px] text-white/30">
+                      本桌未开启自动发牌，可以先退出房间
+                    </div>
+                  </div>
+                )}
                 <div className="mt-3 text-sm text-white/55">赢家</div>
                 <div className="mt-1 text-base font-semibold text-[#f4cf5f]">
                   {winnerNames.length > 0 ? winnerNames.join(' · ') : '无'}
@@ -2527,18 +2556,13 @@ const GameTablePage: React.FC = () => {
                   </div>
                 )}
 
-                <div className="mt-5 flex justify-center gap-2">
-                  <button
-                    onClick={handleNextHand}
-                    className="rounded-[4px] border border-[#9f853a] bg-gradient-to-b from-[#d9b95c] to-[#8e6d20] px-5 py-2 text-xs font-black text-[#111]"
-                  >
-                    {isHost ? '再来一局' : '刷新牌局'}
-                  </button>
+                <div className="mt-5 flex justify-center">
                   <button
                     onClick={handleLeave}
-                    className="rounded-[4px] border border-white/15 bg-white/5 px-5 py-2 text-xs text-white/60"
+                    className="flex items-center gap-1.5 rounded-[4px] border border-white/20 bg-white/[0.07] px-6 py-2 text-xs font-semibold text-white/70 transition hover:border-[#f4cf5f]/45 hover:bg-[#f4cf5f]/10 hover:text-[#f0d79d]"
                   >
-                    返回大厅
+                    <LogOut className="h-3.5 w-3.5" />
+                    退出房间
                   </button>
                 </div>
               </div>

@@ -63,6 +63,7 @@ export interface RoomInfo {
   currentGameId: string | null;
   players: RoomPlayer[];
   matchQueue: boolean;
+  autoNextHand?: boolean;
   createdAt: string;
 }
 
