@@ -499,6 +499,258 @@ const ScratchPeekCard: React.FC<{
   );
 };
 
+const PEEK_CARD_WIDTH = 'w-[clamp(92px,26vw,128px)]';
+const PEEK_CARD_HEIGHT = 'h-[clamp(130px,36vw,178px)]';
+
+const PeekHand: React.FC<{
+  cards: Array<string | undefined>;
+  resetKey: string;
+  folded: boolean;
+  canFold: boolean;
+  fourColorDeck: boolean;
+  onFoldRequest: () => void;
+}> = ({ cards, resetKey, folded, canFold, fourColorDeck, onFoldRequest }) => {
+  const [flipped, setFlipped] = useState<[boolean, boolean]>([false, false]);
+  const [drag, setDrag] = useState<{
+    index: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const gestureRef = useRef({
+    active: false,
+    pointerId: -1,
+    index: -1,
+    startX: 0,
+    startY: 0,
+    moved: 0,
+    revealedOnDrag: false,
+    hiddenOnDrag: false,
+    horizontalOnDrag: false,
+  });
+
+  useEffect(() => {
+    setFlipped([false, false]);
+    setDrag(null);
+    gestureRef.current.active = false;
+  }, [resetKey]);
+
+  useEffect(() => {
+    if (folded) {
+      setFlipped([false, false]);
+      setDrag(null);
+      gestureRef.current.active = false;
+    }
+  }, [folded]);
+
+  const setCardFlipped = useCallback((index: number, value: boolean) => {
+    setFlipped(prev => {
+      if (index === 2) return [value, value];
+      const next: [boolean, boolean] = [prev[0], prev[1]];
+      next[index] = value;
+      return next;
+    });
+  }, []);
+
+  const toggleCard = useCallback((index: number) => {
+    setFlipped(prev => {
+      if (index === 2) {
+        return prev[0] && prev[1] ? [false, false] : [true, true];
+      }
+      const next: [boolean, boolean] = [prev[0], prev[1]];
+      next[index] = !next[index];
+      return next;
+    });
+  }, []);
+
+  const beginGesture = (
+    event: React.PointerEvent<HTMLElement>,
+    index: number,
+  ) => {
+    if (folded) return;
+    if (index !== 2 && !cards[index]) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    gestureRef.current = {
+      active: true,
+      pointerId: event.pointerId,
+      index,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: 0,
+      revealedOnDrag: false,
+      hiddenOnDrag: false,
+      horizontalOnDrag: false,
+    };
+    setDrag({ index, x: 0, y: 0 });
+  };
+
+  const moveGesture = (event: React.PointerEvent<HTMLElement>) => {
+    const gesture = gestureRef.current;
+    if (!gesture.active || gesture.pointerId !== event.pointerId) return;
+    event.preventDefault();
+    const dx = event.clientX - gesture.startX;
+    const dy = event.clientY - gesture.startY;
+    gesture.moved = Math.max(gesture.moved, Math.hypot(dx, dy));
+    setDrag({ index: gesture.index, x: dx, y: dy });
+
+    if (dy < -32 && !gesture.revealedOnDrag) {
+      gesture.revealedOnDrag = true;
+      setCardFlipped(gesture.index, true);
+    }
+    if (dy > 32 && !gesture.hiddenOnDrag) {
+      gesture.hiddenOnDrag = true;
+      setCardFlipped(gesture.index, false);
+    }
+    if (
+      Math.abs(dx) > 42 &&
+      Math.abs(dx) > Math.abs(dy) * 1.25 &&
+      !gesture.horizontalOnDrag
+    ) {
+      gesture.horizontalOnDrag = true;
+      setCardFlipped(dx < 0 ? 0 : 1, true);
+    }
+  };
+
+  const endGesture = (event: React.PointerEvent<HTMLElement>) => {
+    const gesture = gestureRef.current;
+    if (!gesture.active || gesture.pointerId !== event.pointerId) return;
+    gesture.active = false;
+    const dx = event.clientX - gesture.startX;
+    const dy = event.clientY - gesture.startY;
+    setDrag(null);
+
+    const dropTarget = document.elementFromPoint(event.clientX, event.clientY);
+    const droppedOnFold = Boolean(
+      canFold && dy > 48 && dropTarget?.closest('[data-fold-action="true"]'),
+    );
+    if (droppedOnFold) {
+      setFlipped([false, false]);
+      onFoldRequest();
+      return;
+    }
+
+    if (
+      Math.abs(dx) < 8 &&
+      Math.abs(dy) < 8 &&
+      !gesture.revealedOnDrag &&
+      !gesture.hiddenOnDrag &&
+      !gesture.horizontalOnDrag
+    ) {
+      toggleCard(gesture.index);
+    }
+  };
+
+  const cancelGesture = () => {
+    gestureRef.current.active = false;
+    setDrag(null);
+  };
+
+  return (
+    <div className="relative flex items-end">
+      {[0, 1].map(index => {
+        const card = cards[index];
+        const isFlipped = Boolean(card) && flipped[index];
+        const isDragging = drag?.index === index || drag?.index === 2;
+        const rotation = index === 0 ? -20 : 7;
+        const offsetY = index === 0 ? -3 : 3;
+        return (
+          <div
+            key={`${resetKey}-${index}`}
+            className={`relative ${PEEK_CARD_WIDTH} ${PEEK_CARD_HEIGHT} select-none drop-shadow-[0_10px_18px_rgba(0,0,0,.8)] ${
+              index === 1 ? 'ml-[-14px]' : ''
+            } ${folded ? 'opacity-45' : ''}`}
+            style={{
+              transform: `translate3d(${isDragging ? drag.x : 0}px, ${
+                offsetY + (isDragging ? drag.y : 0)
+              }px, 0) rotate(${rotation}deg)`,
+              transformOrigin: 'center bottom',
+              transition: isDragging
+                ? 'none'
+                : 'transform 180ms cubic-bezier(.2,.8,.2,1)',
+              touchAction: 'none',
+              zIndex: isDragging ? 30 : index + 1,
+            }}
+          >
+            <div
+              role="button"
+              tabIndex={card && !folded ? 0 : -1}
+              aria-label={`第 ${index + 1} 张手牌${
+                isFlipped ? '已翻开' : '未翻开'
+              }，点击可${isFlipped ? '盖回' : '翻开'}`}
+              aria-pressed={isFlipped}
+              onPointerDown={event => beginGesture(event, index)}
+              onPointerMove={moveGesture}
+              onPointerUp={endGesture}
+              onPointerCancel={cancelGesture}
+              onKeyDown={event => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  if (card && !folded) toggleCard(index);
+                }
+              }}
+              className={`relative block h-full w-full rounded-[8px] ${
+                card && !folded ? 'cursor-pointer' : 'cursor-default'
+              }`}
+              style={{ touchAction: 'none' }}
+            >
+              <div className="absolute inset-0 [perspective:900px]">
+                <div
+                  className={`relative h-full w-full transition-transform duration-200 [transform-style:preserve-3d] ${
+                    isFlipped ? '[transform:rotateY(180deg)]' : ''
+                  }`}
+                >
+                  <div className="absolute inset-0 [backface-visibility:hidden]">
+                    <TableCard
+                      card={card}
+                      faceDown
+                      size="peek"
+                      fourColorDeck={fourColorDeck}
+                    />
+                  </div>
+                  <div className="absolute inset-0 [transform:rotateY(180deg)] [backface-visibility:hidden]">
+                    <TableCard
+                      card={card}
+                      faceDown={false}
+                      size="peek"
+                      fourColorDeck={fourColorDeck}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+
+      {/* 两张牌之间的缝隙：点击同时翻开或盖回两张 */}
+      <div
+        role="button"
+        tabIndex={folded ? -1 : 0}
+        aria-label="同时翻开或盖回两张手牌"
+        onPointerDown={event => beginGesture(event, 2)}
+        onPointerMove={moveGesture}
+        onPointerUp={endGesture}
+        onPointerCancel={cancelGesture}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            if (!folded && cards[0] && cards[1]) toggleCard(2);
+          }
+        }}
+        className="absolute bottom-0 left-[46%] top-0 z-30 w-[18px] -translate-x-1/2 cursor-pointer bg-transparent"
+        style={{ touchAction: 'none' }}
+      />
+
+      {folded && (
+        <div className="pointer-events-none absolute bottom-1 left-1/2 z-40 -translate-x-1/2 rounded-full bg-black/65 px-2 py-0.5 font-serif text-[9px] font-bold tracking-[0.12em] text-[#f0d9ae]/85">
+          已弃牌
+        </div>
+      )}
+    </div>
+  );
+};
+
 function seatPoint(
   index: number,
   total: number,
@@ -633,6 +885,7 @@ const GameTablePage: React.FC = () => {
     kind: SeatActionKind;
   } | null>(null);
   const actionNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [foldConfirmOpen, setFoldConfirmOpen] = useState(false);
 
   const showSeatAction = useCallback(
     (seat: number, text: string, kind: SeatActionKind, speech: string) => {
@@ -867,6 +1120,10 @@ const GameTablePage: React.FC = () => {
   const isMyTurn =
     currentPlayerSeat === myPlayer?.seat && game?.status !== 'finished';
   const canAct = isMyTurn && !!myPlayer && !myPlayer.isFolded;
+
+  useEffect(() => {
+    if (!canAct) setFoldConfirmOpen(false);
+  }, [canAct]);
 
   const myRoundBet = myPlayer?.roundBet ?? myPlayer?.betAmount ?? 0;
   const myHandHint = myPlayer?.holeCards?.length === 2
@@ -2691,7 +2948,10 @@ const GameTablePage: React.FC = () => {
             <span className="text-[13px] leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,.8)]">⌄</span>
           </div>
           <div className="absolute left-[18px] top-2 z-20 font-serif text-[9px] tracking-[0.24em] text-[#f1dda8]/75">
-            看牌 · 搓开
+            看牌 · 点击翻开
+          </div>
+          <div className="absolute left-[18px] top-[18px] z-20 font-serif text-[7px] tracking-[0.08em] text-[#f1dda8]/45">
+            单张点牌 · 中间翻两张 · 上下拖
           </div>
           {(myRoundBet || 0) > 0 && (
             <div className="absolute right-3 top-2 z-20 rounded-full border border-[#d8b478]/35 bg-black/35 px-2 py-[2px] font-serif text-[9px] font-bold text-[#f4dfa9]/85">
@@ -2699,21 +2959,16 @@ const GameTablePage: React.FC = () => {
             </div>
           )}
 
-          {/* 我的两张手牌：按住左右搓开 */}
-          <div className="absolute bottom-[5%] left-[6%] z-20 flex items-end">
-            {[0, 1].map((i) => {
-              const holeCard = myPlayer?.holeCards?.[i];
-              return (
-                <ScratchPeekCard
-                  key={`${game.id}-${i}-${holeCard || 'back'}`}
-                  card={holeCard}
-                  rotation={i === 0 ? -20 : 7}
-                  offsetY={i === 0 ? -3 : 3}
-                  className={i === 1 ? 'ml-[-14px]' : ''}
-                  fourColorDeck={fourColorDeck}
-                />
-              );
-            })}
+          {/* 我的两张手牌：点击翻开 / 中间翻开两张 / 拖动查看 */}
+          <div className="absolute bottom-[5%] left-[12%] z-20 flex items-end">
+            <PeekHand
+              cards={[myPlayer?.holeCards?.[0], myPlayer?.holeCards?.[1]]}
+              resetKey={`${game.id}-${myPlayer?.holeCards?.join('-') || 'none'}`}
+              folded={Boolean(myPlayer?.isFolded)}
+              canFold={canAct}
+              fourColorDeck={fourColorDeck}
+              onFoldRequest={() => setFoldConfirmOpen(true)}
+            />
           </div>
 
           {/* 右侧筹码堆 */}
@@ -2744,6 +2999,50 @@ const GameTablePage: React.FC = () => {
           </div>
 
         </section>
+      )}
+
+      {foldConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-6 backdrop-blur-sm"
+          onClick={() => setFoldConfirmOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fold-confirm-title"
+            className="w-full max-w-[320px] rounded-xl border border-[#d8b478]/55 bg-[#160d08] p-5 shadow-[0_24px_70px_rgba(0,0,0,.8),inset_0_1px_0_rgba(255,238,196,.12)]"
+            onClick={event => event.stopPropagation()}
+          >
+            <div
+              id="fold-confirm-title"
+              className="text-center font-serif text-[18px] font-black tracking-[0.12em] text-[#ffe4a3]"
+            >
+              确定弃牌？
+            </div>
+            <p className="mt-2 text-center text-[12px] leading-5 text-white/55">
+              弃牌后本局手牌会自动盖回，动作提交后不能撤回。
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setFoldConfirmOpen(false)}
+                className="h-11 rounded-md border border-white/15 bg-white/5 font-serif text-[12px] font-bold tracking-[0.08em] text-white/70"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFoldConfirmOpen(false);
+                  void handleAction('fold');
+                }}
+                className="h-11 rounded-md border border-[#c08a5a]/75 bg-gradient-to-b from-[#8a2630] via-[#5d151d] to-[#2e090d] font-serif text-[12px] font-black tracking-[0.08em] text-[#f8e6cd] shadow-[0_4px_0_#180305]"
+              >
+                确认弃牌
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 底部操作区 */}
@@ -2941,6 +3240,7 @@ const GameTablePage: React.FC = () => {
                 <button
                   onClick={() => handleAction('fold')}
                   disabled={!isMyTurn || actionLoading}
+                  data-fold-action="true"
                   className={`group relative ${
                     compactLandscape
                       ? 'h-10 text-[11px]'
